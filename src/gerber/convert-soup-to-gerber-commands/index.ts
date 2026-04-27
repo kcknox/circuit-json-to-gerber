@@ -55,6 +55,14 @@ export const convertSoupToGerberCommands = (
       layer: "top",
       layer_type: "paste",
     }),
+    In1_Cu: getCommandHeaders({
+      layer: "inner1",
+      layer_type: "copper",
+    }),
+    In2_Cu: getCommandHeaders({
+      layer: "inner2",
+      layer_type: "copper",
+    }),
     B_Cu: getCommandHeaders({
       layer: "bottom",
       layer_type: "copper",
@@ -78,6 +86,8 @@ export const convertSoupToGerberCommands = (
 
   for (const glayer_name of [
     "F_Cu",
+    "In1_Cu",
+    "In2_Cu",
     "B_Cu",
     "F_Mask",
     "B_Mask",
@@ -130,7 +140,7 @@ export const convertSoupToGerberCommands = (
 
   const renderVectorText = (
     element: any,
-    layer: "top" | "bottom",
+    layer: "top" | "bottom" | "inner1" | "inner2",
     layerType: "copper" | "silkscreen",
     getApertureConfig: (elm: any) => any,
   ) => {
@@ -453,7 +463,7 @@ export const convertSoupToGerberCommands = (
   // 1. Pour is drawn (LPD - dark)
   // 2. Cutouts are drawn (LPC - clear)
   // 3. Traces/pads/vias are drawn on top (LPD - dark)
-  for (const layer of ["top", "bottom"] as const) {
+  for (const layer of ["top", "inner1", "inner2", "bottom"] as const) {
     for (const element of soup) {
       if (element.type === "pcb_copper_pour" && layer === element.layer) {
         const copper_glayer = glayers[getGerberLayerName(layer, "copper")]
@@ -591,7 +601,12 @@ export const convertSoupToGerberCommands = (
   }
 
   // SECOND PASS: Process all other elements (traces, pads, vias, etc.)
-  for (const layer of ["top", "bottom", "edgecut"] as const) {
+  // Inner copper layers (inner1, inner2) only carry traces / vias / plated
+  // holes / copper text — they do not have soldermask, silkscreen, paste,
+  // or unplated holes. Each handler below early-returns for inner layers
+  // when its element type doesn't make sense there.
+  const isInnerLayer = (l: string) => l === "inner1" || l === "inner2"
+  for (const layer of ["top", "inner1", "inner2", "bottom", "edgecut"] as const) {
     for (const element of soup) {
       if (element.type === "pcb_trace") {
         const { route } = element
@@ -618,6 +633,7 @@ export const convertSoupToGerberCommands = (
           }
         }
       } else if (element.type === "pcb_silkscreen_path") {
+        if (isInnerLayer(layer)) continue
         if (element.layer === layer) {
           const glayer = glayers[getGerberLayerName(layer, "silkscreen")]
           const apertureConfig = getApertureConfigFromPcbSilkscreenPath(element)
@@ -644,7 +660,8 @@ export const convertSoupToGerberCommands = (
         }
       } else if (
         element.type === "pcb_silkscreen_text" &&
-        layer !== "edgecut"
+        layer !== "edgecut" &&
+        !isInnerLayer(layer)
       ) {
         renderVectorText(
           element,
@@ -660,6 +677,9 @@ export const convertSoupToGerberCommands = (
           getApertureConfigFromPcbCopperText,
         )
       } else if (element.type === "pcb_smtpad" && element.shape !== "polygon") {
+        // SMT pads only sit on outer copper layers + their soldermask;
+        // inner layers don't have either, so skip.
+        if (isInnerLayer(layer)) continue
         if (element.layer === layer) {
           for (const glayer of [
             glayers[getGerberLayerName(layer, "copper")],
@@ -688,6 +708,7 @@ export const convertSoupToGerberCommands = (
           }
         }
       } else if (element.type === "pcb_smtpad" && element.shape === "polygon") {
+        if (isInnerLayer(layer)) continue
         if (element.layer === layer) {
           const layers_to_add_to = [
             glayers[getGerberLayerName(layer, "copper")],
@@ -732,6 +753,7 @@ export const convertSoupToGerberCommands = (
           }
         }
       } else if (element.type === "pcb_solder_paste") {
+        if (isInnerLayer(layer)) continue
         if (element.layer === layer) {
           const glayer = glayers[getGerberLayerName(layer, "paste")]
           const aperture_number = findApertureNumber(
@@ -758,10 +780,15 @@ export const convertSoupToGerberCommands = (
         }
       } else if (element.type === "pcb_plated_hole") {
         if (element.layers.includes(layer as any)) {
-          for (const glayer of [
-            glayers[getGerberLayerName(layer, "copper")],
-            glayers[getGerberLayerName(layer, "soldermask")],
-          ]) {
+          // Inner copper layers carry an annular ring around the plated hole,
+          // but no soldermask aperture (mask only applies to top/bottom).
+          const platedHoleGlayers = isInnerLayer(layer)
+            ? [glayers[getGerberLayerName(layer, "copper")]]
+            : [
+                glayers[getGerberLayerName(layer, "copper")],
+                glayers[getGerberLayerName(layer, "soldermask")],
+              ]
+          for (const glayer of platedHoleGlayers) {
             // --- Compute effective copper pad dimensions ---
             const holeW =
               "hole_width" in element && typeof element.hole_width === "number"
@@ -927,7 +954,9 @@ export const convertSoupToGerberCommands = (
           }
         }
       } else if (element.type === "pcb_hole") {
-        if (layer !== "edgecut") {
+        // Unplated holes only get a soldermask cutout — inner copper layers
+        // have no soldermask and no copper around the hole, so skip them.
+        if (layer !== "edgecut" && !isInnerLayer(layer)) {
           for (const glayer of [
             glayers[getGerberLayerName(layer, "soldermask")],
           ]) {

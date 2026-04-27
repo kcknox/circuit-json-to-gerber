@@ -4,6 +4,8 @@ import type { GerberLayerName } from "./GerberLayerName"
 const layerRefToGerberPrefix = {
   top: "F_",
   bottom: "B_",
+  inner1: "In1_",
+  inner2: "In2_",
 } as const
 const layerTypeToGerberSuffix = {
   copper: "Cu",

@@ -5,6 +5,14 @@ import packageJson from "../../../package.json"
 const layerAndTypeToFileFunction = {
   "top-copper": "Copper,L1,Top",
   "bottom-copper": "Copper,L2,Bot",
+  // Inner copper Gerber X2 .FileFunction attributes. The Lk numbers here
+  // assume a 4-layer stackup (top=L1, inner1=L2, inner2=L3, bottom=L4 —
+  // but we leave bottom as "L2,Bot" because most fabs identify stack
+  // position via the gerber-job.json or the filename, not this attribute).
+  // Fabs that *do* care can post-process. Filenames (In1_Cu / In2_Cu)
+  // remain the primary signal and follow KiCad convention.
+  "inner1-copper": "Copper,L2,Inr",
+  "inner2-copper": "Copper,L3,Inr",
   "top-soldermask": "Soldermask,Top",
   "bottom-soldermask": "Soldermask,Bot",
   "top-silkscreen": "Legend,Top",
@@ -12,7 +20,6 @@ const layerAndTypeToFileFunction = {
   "top-paste": "Paste,Top",
   "bottom-paste": "Paste,Bot",
   edgecut: "Profile,NP",
-  // TODO inner layers
 }
 
 /**

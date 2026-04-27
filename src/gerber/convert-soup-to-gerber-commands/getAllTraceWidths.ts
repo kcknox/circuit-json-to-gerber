@@ -21,5 +21,7 @@ export function getAllTraceWidths(
   return {
     top: Array.from(widths.top || []),
     bottom: Array.from(widths.bottom || []),
+    inner1: Array.from(widths.inner1 || []),
+    inner2: Array.from(widths.inner2 || []),
   } as any
 }

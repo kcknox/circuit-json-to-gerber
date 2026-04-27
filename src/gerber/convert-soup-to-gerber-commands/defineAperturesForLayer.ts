@@ -46,11 +46,20 @@ export function defineAperturesForLayer({
       .build(),
   )
 
+  // Map a gerber layer name to its corresponding circuit-json layer ref
+  const gerberLayerToCircuitLayer = (
+    name: string,
+  ): "top" | "bottom" | "inner1" | "inner2" => {
+    if (name.startsWith("F_")) return "top"
+    if (name === "In1_Cu") return "inner1"
+    if (name === "In2_Cu") return "inner2"
+    return "bottom"
+  }
+  const circuitLayer = gerberLayerToCircuitLayer(glayer_name)
+
   // Add all trace width apertures
   const traceWidths: Record<LayerRef, number[]> = getAllTraceWidths(soup)
-  for (const width of traceWidths[
-    glayer_name.startsWith("F_") ? "top" : "bottom"
-  ]) {
+  for (const width of traceWidths[circuitLayer] ?? []) {
     glayer.push(
       ...gerberBuilder()
         .add("define_aperture_template", {
@@ -65,7 +74,7 @@ export function defineAperturesForLayer({
   // Add all pcb smtpad, plated hole etc. aperatures
   const apertureConfigs = getAllApertureTemplateConfigsForLayer(
     soup,
-    glayer_name.startsWith("F_") ? "top" : "bottom",
+    circuitLayer,
   )
 
   for (const apertureConfig of apertureConfigs) {
@@ -294,7 +303,7 @@ export const getApertureConfigFromPcbVia = (
 
 function getAllApertureTemplateConfigsForLayer(
   soup: AnyCircuitElement[],
-  layer: "top" | "bottom",
+  layer: "top" | "bottom" | "inner1" | "inner2",
 ): ApertureTemplateConfig[] {
   const configs: ApertureTemplateConfig[] = []
   const configHashMap = new Set<string>()
